@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256">
+<circle cx="50" cy="50" r="46" fill="#8f5a1a"/><circle cx="50" cy="50" r="40" fill="#d9a441"/>
+<circle cx="50" cy="50" r="32" fill="none" stroke="#b9822d" stroke-width="3"/>
+<text x="50" y="66" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold" font-size="46" fill="#8f5a1a">$</text></svg>
