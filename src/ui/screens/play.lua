@@ -21,11 +21,82 @@ local function currentCardX(c)
   return a.from + (a.to - a.from) * ease
 end
 
+-- Virar cartas ---------------------------------------------------------------
+-- flipHand[carta] = tempo (s). Negativo = ainda esperando a vez (fica de costas). Some quando termina.
+local flipHand = setmetatable({}, { __mode = 'k' })
+local seenCard = setmetatable({}, { __mode = 'k' })   -- cartas da mão que já foram mostradas
+local flipFoe = {}                                     -- flipFoe[i] = tempo da i-ésima carta do inimigo
+local lastRound, lastReveal
+local lastX = setmetatable({}, { __mode = 'k' })   -- última posição x desenhada de cada carta da mão
+local prevHand = {}                                  -- mão do quadro anterior (para achar as cartas trocadas)
+
+-- t: tempo da animação. Retorna nil se não há animação; senão (de costas?, largura 0..1, subida em px).
+local function flipPose(t)
+  if not t or t >= ui.FLIP_TIME then return nil end
+  local p = math.max(0, t) / ui.FLIP_TIME
+  local lift = math.floor((ui.FLIP_LIFT or 0) * math.sin(math.pi * p) + 0.5)
+  if p < 0.5 then return true, 1 - 2 * p, lift end
+  return false, 2 * p - 1, lift
+end
+
+local function updateFlips(dt)
+  local R = S.R
+  if R then
+    local newRound = R ~= lastRound
+    if newRound then
+      lastRound, lastReveal = R, false
+      flipFoe = {}
+    end
+    -- inimigo revela: vira as 5 cartas, uma depois da outra
+    if R.reveal and not lastReveal then
+      for i = 1, 5 do flipFoe[i] = -(i - 1) * ui.FLIP_STAGGER end
+    elseif not R.reveal then
+      flipFoe = {}
+    end
+    lastReveal = R.reveal
+    -- cartas novas na mão (compra depois de descartar ou de jogar) entram de costas e viram
+    local n = 0
+    local newCards = {}
+    for _, c in ipairs(R.hand) do
+      if not seenCard[c] then
+        seenCard[c] = true
+        newCards[#newCards + 1] = c
+        if not newRound or ui.FLIP_ON_DEAL then
+          flipHand[c] = -n * ui.FLIP_STAGGER
+          n = n + 1
+        end
+      end
+    end
+    -- cada carta nova vira no lugar exato da carta que ela substituiu (da esquerda para a direita);
+    -- só depois de todas virarem é que a mão desliza para a nova ordem
+    if not newRound and #newCards > 0 then
+      local cur, removed = {}, {}
+      for _, c in ipairs(R.hand) do cur[c] = true end
+      for _, c in ipairs(prevHand) do
+        if not cur[c] and lastX[c] then removed[#removed + 1] = c end
+      end
+      table.sort(removed, function(a, b) return lastX[a] < lastX[b] end)
+      for j, c in ipairs(newCards) do
+        local r = removed[j]
+        if r then slideAnim[c] = { from = lastX[r], to = lastX[r], t = 1 } end
+      end
+    end
+    prevHand = {}
+    for i, c in ipairs(R.hand) do prevHand[i] = c end
+  end
+  for c, t in pairs(flipHand) do
+    t = t + dt
+    flipHand[c] = (t < ui.FLIP_TIME) and t or nil
+  end
+  for i, t in pairs(flipFoe) do flipFoe[i] = t + dt end
+end
+
 function scr.init(uiRef, assetsRef, widgetsRef)
   ui, assets, w = uiRef, assetsRef, widgetsRef
 end
 
 function scr.update(dt)
+  updateFlips(dt)
   local stepDt = math.min(dt, 0.05)
   local liftFactor = 1 - math.exp(-22 * stepDt)
 
@@ -126,7 +197,10 @@ local function drawOutlaw(tw)
   local x0 = math.floor((tw - (5 * cw + 4 * gap)) / 2)
   for i = 1, 5 do
     local c = R.outlawPlay[i]
-    w.drawCard(c or { r = 2, s = 0 }, x0 + (i - 1) * (cw + gap), 39, k, { down = (not R.reveal) or c == nil })
+    local down, squash, lift = (not R.reveal) or c == nil, nil, 0
+    local fd, fs, fl = flipPose(flipFoe[i])
+    if fd ~= nil and c then down, squash, lift = fd, fs, fl end
+    w.drawCard(c or { r = 2, s = 0 }, x0 + (i - 1) * (cw + gap), 39 - lift, k, { down = down, squash = squash })
   end
 end
 
@@ -186,6 +260,9 @@ local function drawPlayHand(tw)
   local played = {}
   for _, c in ipairs(R.played) do played[c] = true end
 
+  -- Enquanto alguma carta ainda está virando, a mão não desliza e não aceita cliques
+  local busy = next(flipHand) ~= nil
+
   -- Atualiza os alvos horizontais e calcula posições atuais antes do hit-test
   local drawXs = {}
   for i = 1, n do
@@ -194,14 +271,15 @@ local function drawPlayHand(tw)
     local a = slideAnim[c]
     if not a then
       slideAnim[c] = { from = goalX, to = goalX, t = 1 }
-    elseif a.to ~= goalX then
+    elseif a.to ~= goalX and not busy then
       slideAnim[c] = { from = currentCardX(c), to = goalX, t = 0 }
     end
     drawXs[i] = math.floor(currentCardX(c) + 0.5)
+    lastX[c] = drawXs[i]
   end
 
   local hovI
-  if R.phase == 'draw' then
+  if R.phase == 'draw' and not busy then
     for i = 1, n do
       local x = drawXs[i]
       local hitTop = R.sel[i] and baseY or (baseY + rest - hoverLift)
@@ -229,8 +307,9 @@ local function drawPlayHand(tw)
     if up and R.phase == 'draw' then
       g.setColor(w.col(C.gold, 0.4)); g.rectangle('fill', x - 2, y - 2, cw + 4, ch + 4, 2, 2)
     end
-    w.drawCard(c, x, y, k, { blank = (not c.skull) and R.blank == c.s, dim = dim })
-    if R.phase == 'draw' then
+    local down, squash, lift = flipPose(flipHand[c])
+    w.drawCard(c, x, y - (lift or 0), k, { blank = (not c.skull) and R.blank == c.s, dim = dim, down = down, squash = squash })
+    if R.phase == 'draw' and not busy then
       w.region(x, baseY, cw, ch + rest, function() game.toggle(i) end)
     end
   end

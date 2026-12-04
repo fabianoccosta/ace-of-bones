@@ -171,10 +171,19 @@ function w.drawCard(c, x, y, k, o)
   x, y = math.floor(x), math.floor(y)
   local cw, ch = math.floor(assets.CW * k), math.floor(assets.CH * k)
   local img = assets.img
+  -- o.squash (0..1): largura relativa da carta (animação de virar). Sempre em pixels inteiros.
+  local sx = k
+  local sq = o.squash
+  if sq and sq < 1 then
+    local nw = math.max(1, math.floor(cw * sq + 0.5))
+    x = x + math.floor((cw - nw) / 2)
+    sx = k * nw / cw
+    cw = nw
+  end
   local sh = ui.CARD_SHADOW
 
   local function sprite(cc, rr, ox, oy)
-    g.draw(img.cards, img.quad(cc, rr), x + (ox or 0), y + (oy or 0), 0, k, k)
+    g.draw(img.cards, img.quad(cc, rr), x + (ox or 0), y + (oy or 0), 0, sx, k)
   end
 
   if o.down then

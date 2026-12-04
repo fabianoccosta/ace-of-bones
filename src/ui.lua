@@ -18,7 +18,7 @@ ui.SIDEBAR_X = 0
 ui.SIDEBAR_Y = 0
 ui.SIDEBAR_DEFAULT_W = 135
 
-ui.TABLE_OFFSET_X = 10
+ui.TABLE_OFFSET_X = 0
 ui.TABLE_OFFSET_Y = 0
 
 ui.CARD_SCALE_HAND = 1
@@ -29,6 +29,12 @@ ui.HAND_WIDTH = nil
 ui.HAND_GAP = 4
 
 ui.CARD_SHADOW = { dx = 2, dy = 3, alpha = 0.35 }
+
+-- Animação de virar carta (largura encolhe até 0 no verso, troca a face e abre de novo)
+ui.FLIP_TIME = 0.30        -- segundos que cada carta leva para virar
+ui.FLIP_STAGGER = 0.07     -- atraso entre uma carta e a próxima (esquerda para direita)
+ui.FLIP_LIFT = 3           -- pixels que a carta sobe no meio da virada (0 = não sobe)
+ui.FLIP_ON_DEAL = false    -- true: também vira as cartas da mão inicial ao começar a rodada
 
 ui.CARD_SHEET = 'cards/cardsAll.png'
 ui.CARD_BACK = 'red'
