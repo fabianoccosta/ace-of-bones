@@ -6,24 +6,40 @@ local S = game.S
 local scr = {}
 local ui, assets, w
 
--- Guarda o deslocamento vertical atual de cada carta (weak keys para não vazar memória)
-local cardLift = setmetatable({}, { __mode = 'k' })
+-- Estado animado por instância de carta (weak keys para liberar memória ao descartar)
+local cardLift   = setmetatable({}, { __mode = 'k' })
 local targetLift = setmetatable({}, { __mode = 'k' })
+local slideAnim  = setmetatable({}, { __mode = 'k' })
+
+local SLIDE_DURATION = 0.40
+
+local function currentCardX(c)
+  local a = slideAnim[c]
+  if not a then return nil end
+  if a.t >= 1 then return a.to end
+  local ease = 1 - (1 - a.t) * (1 - a.t)
+  return a.from + (a.to - a.from) * ease
+end
 
 function scr.init(uiRef, assetsRef, widgetsRef)
   ui, assets, w = uiRef, assetsRef, widgetsRef
 end
 
 function scr.update(dt)
-  -- Quanto maior o 22, mais rápida e responsiva é a subida; 18~24 dá um toque tátil bem natural
-  local factor = 1 - math.exp(-22 * math.min(dt, 0.05))
+  local stepDt = math.min(dt, 0.05)
+  local liftFactor = 1 - math.exp(-22 * stepDt)
+
   for c, target in pairs(targetLift) do
     local cur = cardLift[c] or 0
-    local nextVal = cur + (target - cur) * factor
-    if math.abs(target - nextVal) < 0.05 then
-      nextVal = target
-    end
+    local nextVal = cur + (target - cur) * liftFactor
+    if math.abs(target - nextVal) < 0.05 then nextVal = target end
     cardLift[c] = nextVal
+  end
+
+  for _, a in pairs(slideAnim) do
+    if a.t < 1 then
+      a.t = math.min(1, a.t + stepDt / SLIDE_DURATION)
+    end
   end
 end
 
@@ -170,11 +186,24 @@ local function drawPlayHand(tw)
   local played = {}
   for _, c in ipairs(R.played) do played[c] = true end
 
-  -- Hit-test na caixa completa (baseY até baseY + rest + ch) para a carta não tremer ao subir
+  -- Atualiza os alvos horizontais e calcula posições atuais antes do hit-test
+  local drawXs = {}
+  for i = 1, n do
+    local c = R.hand[i]
+    local goalX = x0 + (i - 1) * step
+    local a = slideAnim[c]
+    if not a then
+      slideAnim[c] = { from = goalX, to = goalX, t = 1 }
+    elseif a.to ~= goalX then
+      slideAnim[c] = { from = currentCardX(c), to = goalX, t = 0 }
+    end
+    drawXs[i] = math.floor(currentCardX(c) + 0.5)
+  end
+
   local hovI
   if R.phase == 'draw' then
     for i = 1, n do
-      local x = x0 + (i - 1) * step
+      local x = drawXs[i]
       local hitTop = R.sel[i] and baseY or (baseY + rest - hoverLift)
       if w.over(x, hitTop, cw, ch + (baseY + rest - hitTop)) then hovI = i end
     end
@@ -182,11 +211,10 @@ local function drawPlayHand(tw)
 
   for i = 1, n do
     local c = R.hand[i]
-    local x = x0 + (i - 1) * step
+    local x = drawXs[i]
     local up, dim
     if R.phase == 'draw' then up = R.sel[i] else up = played[c]; dim = not played[c] end
 
-    -- Calcula o alvo de subida em pixels (0 = repouso, hoverLift = mouse em cima, rest = selecionada)
     local goal = 0
     if up then
       goal = rest
@@ -195,7 +223,6 @@ local function drawPlayHand(tw)
     end
     targetLift[c] = goal
 
-    -- Aplica o deslocamento suavizado
     local currentLift = cardLift[c] or goal
     local y = math.floor(baseY + rest - currentLift + 0.5)
 

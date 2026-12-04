@@ -33,7 +33,7 @@ ui.CARD_SHADOW = { dx = 2, dy = 3, alpha = 0.35 }
 ui.CARD_SHEET = 'cards/cardsAll.png'
 ui.CARD_BACK = 'red'
 ui.CARD_ROWS = { [2] = 1, [3] = 2, [1] = 3, [0] = 4 }
-ui.CARD_ACE_FIRST = true
+ui.CARD_ACE_FIRST = false
 ui.CARD_BACK_COL = { red = 2, blue = 3 }
 ui.CARD_JOKER_COL = 1
 

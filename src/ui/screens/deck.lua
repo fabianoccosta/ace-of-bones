@@ -8,6 +8,11 @@ local ui, assets, w
 local cardLift = setmetatable({}, { __mode = 'k' })
 local targetLift = setmetatable({}, { __mode = 'k' })
 
+local function rankWeight(r)
+  if r == 1 or r == 14 then return 14 end
+  return r
+end
+
 function scr.init(uiRef, assetsRef, widgetsRef)
   ui, assets, w = uiRef, assetsRef, widgetsRef
 end
@@ -39,7 +44,8 @@ function scr.draw()
   end
   for _, list in ipairs(groups) do
     table.sort(list, function(a, b)
-      if a.r ~= b.r then return a.r > b.r end
+      local ra, rb = rankWeight(a.r), rankWeight(b.r)
+      if ra ~= rb then return ra > rb end
       return a.id < b.id
     end)
   end

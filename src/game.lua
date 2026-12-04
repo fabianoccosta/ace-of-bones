@@ -1,12 +1,9 @@
--- Ace of Bones: game state and flow. No drawing and no LÖVE calls in here.
--- game.S.screen is one of 'title' | 'play' | 'shop' | 'deck' | 'end'.
-
 local core = require('core')
 
 local game = {}
 
 game.meta = { best = 0, unlockedLevel = 0, hauntedDeck = false, gildedDeck = false, bestNight = 1 }
-game.onMeta = nil          -- optional callback(meta) so main.lua can save to disk
+game.onMeta = nil
 
 local S = { screen = 'title' }
 game.S = S
@@ -36,6 +33,11 @@ local function contains(list, value)
   return false
 end
 
+local function rankWeight(r)
+  if r == 1 or r == 14 then return 14 end
+  return r
+end
+
 local function newLevels() local t = {}; for i = 0, 9 do t[i] = 1 end; return t end
 
 function game.maxCurse() return 6 + (has('rope') and 2 or 0) - (S.G.level >= 3 and 1 or 0) end
@@ -51,7 +53,6 @@ function game.topSuit()
 end
 function game.faceOf(index) return core.face(index, S.G.night, S.G.level, game.topSuit()) end
 
--- ---------------------------------------------------------------- run
 function game.newRun(level, deckType, daily)
   level, deckType = level or 0, deckType or 0
   local G = {}
@@ -112,7 +113,7 @@ local function applySort()
   local R = S.R
   if R.sort == 1 then
     table.sort(R.hand, function(a, b)
-      local ra, rb = a.skull and 99 or a.r, b.skull and 99 or b.r
+      local ra, rb = a.skull and 99 or rankWeight(a.r), b.skull and 99 or rankWeight(b.r)
       if ra ~= rb then return ra > rb end
       local sa, sb = a.skull and 9 or a.s, b.skull and 9 or b.s
       if sa ~= sb then return sa < sb end
@@ -122,7 +123,7 @@ local function applySort()
     table.sort(R.hand, function(a, b)
       local sa, sb = a.skull and 9 or a.s, b.skull and 9 or b.s
       if sa ~= sb then return sa < sb end
-      local ra, rb = a.skull and 0 or a.r, b.skull and 0 or b.r
+      local ra, rb = a.skull and 0 or rankWeight(a.r), b.skull and 0 or rankWeight(b.r)
       if ra ~= rb then return ra > rb end
       return a.id < b.id
     end)
@@ -152,7 +153,6 @@ local function ctxFor(roll)
   }
 end
 
--- ---------------------------------------------------------------- draw phase
 function game.selCount()
   local n = 0
   for i = 1, #S.R.hand do if S.R.sel[i] then n = n + 1 end end
@@ -178,7 +178,6 @@ function game.canDiscard()
 end
 function game.canPlay() return S.R.phase == 'draw' and game.selCount() > 0 end
 
--- hand type id and score of the selected cards (no dice roll); nil if nothing is selected
 function game.preview()
   local sel = game.selected()
   if #sel == 0 then return nil end
@@ -198,7 +197,6 @@ function game.discard()
   return true
 end
 
--- ---------------------------------------------------------------- bet phase
 function game.play()
   if not game.canPlay() then return false end
   local R, G = S.R, S.G
@@ -249,8 +247,6 @@ function game.act(action)
   return true
 end
 
--- ---------------------------------------------------------------- charms (single use)
--- Returns a message to show, or nil if the slot is empty.
 function game.useCharm(slot)
   local G, R = S.G, S.R
   if S.screen ~= 'play' or not G.charms[slot] then return nil end
@@ -282,7 +278,6 @@ function game.useCharm(slot)
   return msg
 end
 
--- ---------------------------------------------------------------- after a hand
 function game.nextHand()
   local R, G = S.R, S.G
   if R.phase ~= 'done' then return false end
@@ -312,7 +307,6 @@ function game.winRound()
   if G.stage > M.best then M.best = G.stage end
   if G.stage >= 4 and not M.hauntedDeck then M.hauntedDeck = true end
   if G.index == #core.OUTLAWS then
-    -- Night cleared: the table never closes, the next Night begins.
     G.won = true
     if G.night == 1 then
       M.gildedDeck = true
@@ -329,7 +323,6 @@ function game.winRound()
   S.screen = 'shop'
 end
 
--- ---------------------------------------------------------------- shop
 local function rollRelics()
   local G = S.G
   local pool = {}
@@ -389,7 +382,6 @@ function game.canBuy(what)
   return false
 end
 
--- Buys directly, or for a deck service switches to the deck screen to pick a card.
 function game.buy(what)
   if not game.canBuy(what) then return false end
   local G = S.G
@@ -434,7 +426,6 @@ function game.cardPickable(c)
   return false
 end
 
--- Applies the pending deck service to one card of the deck.
 function game.applyService(card)
   local G = S.G
   if not G.service or not G.shop or not contains(G.deck, card) or not game.cardPickable(card) then return false end
@@ -460,8 +451,6 @@ function game.leaveShop()
   if S.screen == 'shop' then S.G.shop = nil; game.startRound() end
 end
 
--- ---------------------------------------------------------------- end
--- Cash out from the shop after clearing a Night.
 function game.retire() if S.screen == 'shop' and S.G.won then game.endRun(true, '') end end
 
 function game.endRun(win, why)
@@ -474,7 +463,6 @@ end
 
 function game.toTitle() S.screen = 'title' end
 
--- score count-up animation
 function game.update(dt)
   local R = S.R
   if S.screen ~= 'play' or not R then return end

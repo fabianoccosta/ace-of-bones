@@ -172,28 +172,47 @@ function w.drawCard(c, x, y, k, o)
   local cw, ch = math.floor(assets.CW * k), math.floor(assets.CH * k)
   local img = assets.img
   local sh = ui.CARD_SHADOW
-  if sh and sh.alpha > 0 then
-    g.setColor(0, 0, 0, sh.alpha)
-    g.rectangle('fill', x + sh.dx, y + sh.dy, cw, ch, 2, 2)
+
+  local function sprite(cc, rr, ox, oy)
+    g.draw(img.cards, img.quad(cc, rr), x + (ox or 0), y + (oy or 0), 0, k, k)
   end
-  local function sprite(cc, rr)
-    g.draw(img.cards, img.quad(cc, rr), x, y, 0, k, k)
-  end
+
   if o.down then
-    g.setColor(C.white)
-    if img.cards then sprite(ui.CARD_BACK_COL[ui.CARD_BACK] or 2, 5)
-    else g.draw(img.back, x, y, 0, cw / img.back:getWidth(), ch / img.back:getHeight()) end
+    if img.cards then
+      local backCol = ui.CARD_BACK_COL[ui.CARD_BACK] or 2
+      if sh and sh.alpha > 0 then
+        g.setColor(0, 0, 0, sh.alpha)
+        sprite(backCol, 5, sh.dx, sh.dy)
+      end
+      g.setColor(C.white)
+      sprite(backCol, 5)
+    else
+      if sh and sh.alpha > 0 then
+        g.setColor(0, 0, 0, sh.alpha)
+        g.rectangle('fill', x + sh.dx, y + sh.dy, cw, ch, 2, 2)
+      end
+      g.setColor(C.white)
+      g.draw(img.back, x, y, 0, cw / img.back:getWidth(), ch / img.back:getHeight())
+    end
     return
   end
+
   if img.cards then
-    g.setColor(o.blank and { 0.42, 0.38, 0.34, 1 } or C.white)
-    if c.skull then
-      sprite(ui.CARD_JOKER_COL, 5)
-    else
-      local cc = ui.CARD_ACE_FIRST and (c.r == 14 and 1 or c.r) or (c.r - 1)
-      sprite(cc, ui.CARD_ROWS[c.s])
+    local cc = c.skull and ui.CARD_JOKER_COL or (ui.CARD_ACE_FIRST and (c.r == 14 and 1 or c.r) or (c.r - 1))
+    local rr = c.skull and 5 or ui.CARD_ROWS[c.s]
+
+    if sh and sh.alpha > 0 then
+      g.setColor(0, 0, 0, sh.alpha)
+      sprite(cc, rr, sh.dx, sh.dy)
     end
+
+    g.setColor(o.blank and { 0.42, 0.38, 0.34, 1 } or C.white)
+    sprite(cc, rr)
   else
+    if sh and sh.alpha > 0 then
+      g.setColor(0, 0, 0, sh.alpha)
+      g.rectangle('fill', x + sh.dx, y + sh.dy, cw, ch, 2, 2)
+    end
     if c.skull then
       w.box(x, y, cw, ch, C.ink, C.gold, 2)
       w.icon(img.skull, x + cw * 0.2, y + ch * 0.2, cw * 0.6, C.bone)
@@ -219,6 +238,7 @@ function w.drawCard(c, x, y, k, o)
       end
     end
   end
+
   if c.enh == 1 then
     g.setColor(C.gold); g.setLineWidth(1); g.rectangle('line', x + 0.5, y + 0.5, cw - 1, ch - 1, 2, 2)
     if cw >= 40 then
